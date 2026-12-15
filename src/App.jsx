@@ -1070,20 +1070,59 @@ function StoreHome() {
 
       {/* HERO */}
       <section className="hero" id="home">
-        <p>ХИЧЭЭЛИЙН ӨДӨР БҮРТ ТАНЬ</p>
+        <div className="hero-copy">
+          <span className="hero-eyebrow">
+            <span className="hero-dot" /> STUDY • CREATE • INSPIRE
+          </span>
 
-        <h1>
-          Бүх хэрэгцээ <i>нэг дор</i>
-        </h1>
+          <p className="hero-kicker">ХИЧЭЭЛИЙН ӨДӨР БҮРТ ТАНЬ</p>
 
-        <p>
-          Өдөр бүрийг илүү бүтээлч, өнгөлөг, аз жаргалтай
-          болгох жижигхэн зүйлсийг биднээс олоорой.
-        </p>
+          <h1>
+            Санаагаа <i>бүтээл</i>
+            <br />
+            болгох жижиг зүйлс.
+          </h1>
 
-        <a href="#products" className="hero-button">
-          Дэлгүүр үзэх →
-        </a>
+          <p className="hero-description">
+            Тэмдэглэлийн дэвтэр, бичгийн хэрэгсэл, бүтээлч санаагаа
+            эхлүүлэхэд хэрэгтэй бүхнийг нэг дороос.
+          </p>
+
+          <div className="hero-actions">
+            <a href="#products" className="hero-button">
+              Дэлгүүр үзэх <span>↗</span>
+            </a>
+            <a href="#categories" className="hero-secondary">
+              Ангилал харах <span>↓</span>
+            </a>
+          </div>
+
+          <div className="hero-trust">
+            <span>♡</span> Өдөр бүрт таны урам нэмэх сонголтууд
+          </div>
+        </div>
+
+        <div className="hero-art" aria-label="Paperie бичгийн хэрэгслийн чимэглэл">
+          <div className="hero-orbit orbit-one" />
+          <div className="hero-orbit orbit-two" />
+          <div className="hero-note note-back">
+            <span>little</span>
+            <strong>ideas</strong>
+            <small>make big things</small>
+          </div>
+          <div className="hero-notebook">
+            <div className="notebook-rings" />
+            <div className="notebook-label">
+              PAPERIE<span>.</span>
+              <small>YOUR DAILY NOTES</small>
+            </div>
+            <div className="notebook-flower">✿</div>
+          </div>
+          <div className="hero-pencil"><span /></div>
+          <div className="hero-sticker sticker-one">✦</div>
+          <div className="hero-sticker sticker-two">♡</div>
+          <div className="hero-art-caption">MAKE EVERY DAY A LITTLE BRIGHTER</div>
+        </div>
       </section>
 
       {/* CATEGORIES */}
