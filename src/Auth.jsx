@@ -19,6 +19,26 @@ function Auth({ onAuthenticated, onClose }) {
     setMessage('')
   }
 
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
+  }
+
   useEffect(() => {
     const hashString = window.location.hash || ''
     const isRecoveryHash = hashString.includes('type=recovery')
@@ -197,6 +217,26 @@ function Auth({ onAuthenticated, onClose }) {
       }
     } catch (err) {
       console.error('Authentication error:', err)
+
+      const errorMessages = {
+        'Invalid login credentials':
+          'Имэйл эсвэл нууц үг буруу байна.',
+        'User already registered':
+          'Энэ имэйлээр бүртгэл үүссэн байна.',
+        'Email not confirmed':
+          'Имэйл хаягаа эхлээд баталгаажуулна уу.',
+        'Password should be at least 6 characters':
+          'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.',
+        'Invalid email':
+          'Имэйл хаягийн формат буруу байна.',
+        'Signup requires a valid password':
+          'Зөв нууц үг оруулна уу.'
+      }
+
+      setError(
+        errorMessages[err.message] ||
+        'Алдаа гарлаа. Мэдээллээ шалгаад дахин оролдоно уу.'
+      )
       setError(translateAuthError(err?.message))
     } finally {
       setLoading(false)

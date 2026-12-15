@@ -8,6 +8,7 @@ import './App.css'
 import Admin from './Admin'
 import Profile from './Profile'
 import Wishlist from './Wishlist'
+import Wishlist from './Wishlist'
 import QRCode from 'qrcode'
 
 function PasswordInput({ value, onChange, show, onToggle, placeholder }) {
@@ -96,6 +97,29 @@ function StoreHome() {
   const [checkoutError, setCheckoutError] = useState('')
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(null)
+
+  // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else if (field.validity.patternMismatch) {
+      field.setCustomValidity('Оруулсан мэдээллийн форматыг шалгана уу.')
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
+  }
   // QPay төлбөрийн төлөв
   const [qpayInvoice, setQpayInvoice] = useState(null)
   const [qpayChecking, setQpayChecking] = useState(false)
@@ -352,6 +376,9 @@ function StoreHome() {
       isMounted = false
     }
   }, [user])
+
+  // ЗУРГИЙН URL
+// ТААЛАГДСАН БҮТЭЭГДЭХҮҮНД НЭМЭХ / ХАСАХ
 
   useEffect(() => {
     if (!user) {
@@ -1078,29 +1105,22 @@ function StoreHome() {
 </div>
       </header>
 
-      {/* HERO — НҮҮР ХУУДАСНЫ ГОЛ ХЭСЭГ */}
+      {/* HERO */}
       <section className="hero" id="home">
-        <div className="hero-copy">
-          <span className="hero-eyebrow"><span className="hero-dot" /> STUDY • CREATE • INSPIRE</span>
-          <p className="hero-kicker">ХИЧЭЭЛИЙН ӨДӨР БҮРТ ТАНЬ</p>
-          <h1>Санаагаа <i>бүтээл</i><br />болгох жижиг зүйлс.</h1>
-          <p className="hero-description">Тэмдэглэлийн дэвтэр, бичгийн хэрэгсэл, бүтээлч санаагаа эхлүүлэхэд хэрэгтэй бүхнийг нэг дороос.</p>
-          <div className="hero-actions">
-            <a href="#products" className="hero-button">Дэлгүүр үзэх <span>↗</span></a>
-            <a href="#categories" className="hero-secondary">Ангилал харах <span>↓</span></a>
-          </div>
-          <div className="hero-trust"><span>♡</span> Өдөр бүрт тань урам нэмэх сонголтууд</div>
-        </div>
-        <div className="hero-art" aria-label="Paperie бичгийн хэрэгслийн чимэглэл">
-          <div className="hero-orbit orbit-one" />
-          <div className="hero-orbit orbit-two" />
-          <div className="hero-note note-back"><span>little</span><strong>ideas</strong><small>make big things</small></div>
-          <div className="hero-notebook"><div className="notebook-rings" /><div className="notebook-label">PAPERIE<span>.</span><small>YOUR DAILY NOTES</small></div><div className="notebook-flower">✿</div></div>
-          <div className="hero-pencil"><span /></div>
-          <div className="hero-sticker sticker-one">✦</div>
-          <div className="hero-sticker sticker-two">♡</div>
-          <div className="hero-art-caption">MAKE EVERY DAY A LITTLE BRIGHTER</div>
-        </div>
+        <p>ХИЧЭЭЛИЙН ӨДӨР БҮРТ ТАНЬ</p>
+
+        <h1>
+          Бүх хэрэгцээ <i>нэг дор</i>
+        </h1>
+
+        <p>
+          Өдөр бүрийг илүү бүтээлч, өнгөлөг, аз жаргалтай
+          болгох жижигхэн зүйлсийг биднээс олоорой.
+        </p>
+
+        <a href="#products" className="hero-button">
+          Дэлгүүр үзэх →
+        </a>
       </section>
 
       {/* CATEGORIES */}
@@ -1156,21 +1176,7 @@ function StoreHome() {
         {!loading && !error && (
           <div className="product-grid">
             {filteredProducts.map((product) => (
-              <div
-                className="product-card"
-                key={product.id}
-                role="link"
-                tabIndex={0}
-                aria-label={`${getProductName(product)} бүтээгдэхүүний дэлгэрэнгүй мэдээлэл`}
-                onClick={() => navigate(`/product/${product.id}`)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    navigate(`/product/${product.id}`)
-                  }
-                }}
-              >
+              <div className="product-card" key={product.id}>
                 <div className="product-image" style={{ position: 'relative' }}>
   <button
     type="button"
