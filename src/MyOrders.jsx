@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -75,6 +76,34 @@ function MyOrders() {
     }
   }, [])
 
+  const statusSteps = [
+    {
+      key: 'pending',
+      title: 'Захиалга хүлээн авсан',
+      description: 'Таны захиалгыг амжилттай хүлээн авлаа.',
+    },
+    {
+      key: 'confirmed',
+      title: 'Захиалга баталгаажсан',
+      description: 'Захиалга баталгаажлаа.',
+    },
+    {
+      key: 'processing',
+      title: 'Бэлтгэж байна',
+      description: 'Таны бүтээгдэхүүнийг бэлтгэж байна.',
+    },
+    {
+      key: 'shipped',
+      title: 'Хүргэлтэд гарсан',
+      description: 'Таны захиалга хүргэлтэд гарлаа.',
+    },
+    {
+      key: 'delivered',
+      title: 'Хүргэгдсэн',
+      description: 'Захиалга амжилттай хүргэгдлээ.',
+    },
+  ]
+
   const getStatus = (status) => {
     const statuses = {
       pending: 'Хүлээгдэж байна',
@@ -99,6 +128,10 @@ function MyOrders() {
     }
 
     return classes[status] || 'pending'
+  }
+
+  const getCurrentStep = (status) => {
+    return statusSteps.findIndex((step) => step.key === status)
   }
 
   const formatDate = (date) => {
@@ -162,6 +195,7 @@ function MyOrders() {
           {orders.map((order) => {
             const items = getItemsForOrder(order.id)
             const isSelected = selectedOrder?.id === order.id
+            const currentStep = getCurrentStep(order.status)
 
             return (
               <article className="order-card" key={order.id}>
@@ -209,6 +243,51 @@ function MyOrders() {
 
                 {isSelected && (
                   <div className="order-detail-content">
+
+                    {/* ЗАХИАЛГЫН ЯВЦ */}
+                    <div className="order-tracking">
+                      <h4>Захиалгын явц</h4>
+
+                      {order.status === 'cancelled' ? (
+                        <div className="tracking-cancelled">
+                          <span>✕</span>
+                          <div>
+                            <strong>Захиалга цуцлагдсан</strong>
+                            <p>
+                              Энэ захиалгын үйл явц зогссон байна.
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="tracking-timeline">
+                          {statusSteps.map((step, index) => {
+                            const isCompleted = currentStep >= index
+                            const isCurrent = currentStep === index
+
+                            return (
+                              <div
+                                className={`tracking-step ${
+                                  isCompleted ? 'completed' : ''
+                                } ${isCurrent ? 'current' : ''}`}
+                                key={step.key}
+                              >
+                                <div className="tracking-marker">
+                                  {isCompleted ? '✓' : index + 1}
+                                </div>
+
+                                <div className="tracking-step-info">
+                                  <strong>{step.title}</strong>
+                                  <p>{step.description}</p>
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="tracking-divider" />
+
                     <h4>Захиалсан бүтээгдэхүүн</h4>
 
                     {items.length === 0 ? (

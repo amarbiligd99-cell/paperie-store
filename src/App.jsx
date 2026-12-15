@@ -1,12 +1,14 @@
 
 import { useEffect, useState } from 'react'
-import { Routes, Route, Link } from 'react-router-dom'
+import { Routes, Route, Link, useNavigate } from 'react-router-dom'
 import { supabase } from './supabase'
 import ProductDetail from './ProductDetail'
 import MyOrders from './MyOrders'
 import './App.css'
 import Admin from './Admin'
 import Profile from './Profile'
+import Wishlist from './Wishlist'
+import QRCode from 'qrcode'
 
 function PasswordInput({ value, onChange, show, onToggle, placeholder }) {
   return (
@@ -40,8 +42,25 @@ function PasswordInput({ value, onChange, show, onToggle, placeholder }) {
     </div>
   )
 }
+const menuItemStyle = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: '12px',
+  width: '100%',
+  padding: '13px 14px',
+  border: 'none',
+  borderRadius: '9px',
+  background: '#fff',
+  color: '#493b55',
+  fontSize: '14px',
+  fontWeight: 600,
+  textDecoration: 'none',
+  textAlign: 'left',
+  cursor: 'pointer',
+}
 
 function StoreHome() {
+  const navigate = useNavigate()
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
   const [cart, setCart] = useState([])
@@ -51,11 +70,14 @@ function StoreHome() {
   const [selectedCategory, setSelectedCategory] = useState('Бүгд')
 
   const [showCart, setShowCart] = useState(false)
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [cartToast, setCartToast] = useState(null)
   const [isAuthOpen, setIsAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('login')
   const [user, setUser] = useState(null)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [favoriteProductIds, setFavoriteProductIds] = useState([])
+
 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -73,6 +95,65 @@ function StoreHome() {
   const [checkoutError, setCheckoutError] = useState('')
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(null)
+  // QPay төлбөрийн төлөв
+  const [qpayInvoice, setQpayInvoice] = useState(null)
+  const [qpayChecking, setQpayChecking] = useState(false)
+  const [qpayMessage, setQpayMessage] = useState('')
+  const [qpayQrDataUrl, setQpayQrDataUrl] = useState('')
+
+  // Botxon-оос ирсэн QR текстийг PNG зураг болгон үүсгэх
+  useEffect(() => {
+    let isMounted = true
+
+    const generateQpayQr = async () => {
+      if (!qpayInvoice?.qrText) {
+        setQpayQrDataUrl('')
+        return
+      }
+
+      try {
+        const qrImage = await QRCode.toDataURL(qpayInvoice.qrText, {
+          width: 320,
+          margin: 2,
+          errorCorrectionLevel: 'M',
+        })
+
+        if (isMounted) setQpayQrDataUrl(qrImage)
+      } catch (error) {
+        console.error('QPay QR код үүсгэхэд алдаа:', error)
+        if (isMounted) setQpayQrDataUrl('')
+      }
+    }
+
+    generateQpayQr()
+
+    return () => {
+      isMounted = false
+    }
+  }, [qpayInvoice?.qrText])
+
+  // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else if (field.validity.patternMismatch) {
+      field.setCustomValidity('Оруулсан мэдээллийн форматыг шалгана уу.')
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
+  }
 
   // БҮТЭЭГДЭХҮҮН БОЛОН АНГИЛАЛ ТАТАХ
   useEffect(() => {
@@ -164,13 +245,54 @@ function StoreHome() {
     return () => clearTimeout(timer)
   }, [cartToast])
 
+  
+  // ХЭРЭГЛЭГЧИЙН ТААЛАГДСАН БҮТЭЭГДЭХҮҮНИЙГ ТАТАХ
+  useEffect(() => {
+    let isMounted = true
+
+    const fetchFavorites = async () => {
+      if (!user) {
+        setFavoriteProductIds([])
+        return
+      }
+
+      const { data, error } = await supabase
+        .from('wishlist')
+        .select('product_id')
+        .eq('user_id', user.id)
+
+      if (error) {
+        console.error('Таалагдсан бүтээгдэхүүн татахад алдаа:', error)
+        return
+      }
+
+      if (isMounted) {
+        setFavoriteProductIds(
+          (data || []).map((item) => item.product_id)
+        )
+      }
+    }
+
+    fetchFavorites()
+
+    return () => {
+      isMounted = false
+    }
+  }, [user])
+
+
   // НЭВТРЭГСЭН ХЭРЭГЛЭГЧИЙН САГСЫГ DATABASE-ААС ТАТАХ
   useEffect(() => {
     let isMounted = true
 
     const fetchUserCart = async () => {
       if (!user) {
-        setCart([])
+        try {
+          const guestCart = JSON.parse(localStorage.getItem('paperie_guest_cart') || '[]')
+          setCart(Array.isArray(guestCart) ? guestCart : [])
+        } catch {
+          setCart([])
+        }
         return
       }
 
@@ -205,6 +327,15 @@ function StoreHome() {
     }
   }, [user])
 
+  useEffect(() => {
+    if (!user) {
+      localStorage.setItem('paperie_guest_cart', JSON.stringify(cart))
+    }
+  }, [cart, user])
+
+  // ЗУРГИЙН URL
+// ТААЛАГДСАН БҮТЭЭГДЭХҮҮНД НЭМЭХ / ХАСАХ
+
   // ЗУРГИЙН URL
   const getImageUrl = (image) => {
     if (!image) return ''
@@ -214,6 +345,55 @@ function StoreHome() {
       .from('product-images')
       .getPublicUrl(image).data.publicUrl
   }
+
+  // ТААЛАГДСАН БҮТЭЭГДЭХҮҮНД НЭМЭХ / ХАСАХ
+  const toggleFavorite = async (product) => {
+    if (!user) {
+      setAuthMode('login')
+      setAuthError('Таалагдсан бүтээгдэхүүнээ хадгалахын тулд нэвтэрнэ үү.')
+      setIsAuthOpen(true)
+      return
+    }
+
+    const isFavorite = favoriteProductIds.includes(product.id)
+
+    if (isFavorite) {
+      const { error } = await supabase
+        .from('wishlist')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('product_id', product.id)
+
+      if (error) {
+        console.error(error)
+        alert('Хасахад алдаа гарлаа.')
+        return
+      }
+
+      setFavoriteProductIds((previous) =>
+        previous.filter((id) => id !== product.id)
+      )
+    } else {
+      const { error } = await supabase
+        .from('wishlist')
+        .insert({
+          user_id: user.id,
+          product_id: product.id,
+        })
+
+      if (error) {
+        console.error(error)
+        alert('Хадгалахад алдаа гарлаа.')
+        return
+      }
+
+      setFavoriteProductIds((previous) => [
+        ...previous,
+        product.id,
+      ])
+    }
+  }
+
 
   // САГСАНД НЭМЭХ
   const addToCart = async (product) => {
@@ -354,17 +534,16 @@ function StoreHome() {
     )
   }
 
-  
   // БҮТЭЭГДЭХҮҮНИЙ НЭРИЙГ МОНГОЛЧЛОХ
   const productNameTranslations = {
     'Colorful Highlighters': 'Өнгийн тодруулагч',
-    'Study Notebook': 'Хичээлийн дэвтэр',
+    'Study Notebook': 'Суралцах дэвтэр',
     'Aesthetic Notebook': 'Загварлаг дэвтэр',
     'Daily Planner': 'Өдөр тутмын төлөвлөгч',
     'Sticky Notes Set': 'Наадаг тэмдэглэлийн цаасны багц',
     'Pastel Journal': 'Пастель өнгийн тэмдэглэлийн дэвтэр',
     'Creative Art Set': 'Бүтээлч урлагийн багц',
-    'Minimal Pen Set' : 'Олон өнгийн бал'
+    'Minimal Pen Set': 'Олон өнгийн бал'
   }
 
   const getProductName = (product) =>
@@ -389,7 +568,6 @@ function StoreHome() {
 
     return matchesSearch && matchesCategory
   })
-
 
   // САГСНЫ НИЙТ ТОО
   const cartCount = cart.reduce(
@@ -507,10 +685,11 @@ function StoreHome() {
     setCart([])
   }
 
-  // ЗАХИАЛГА ХИЙХ
+  // ЗАХИАЛГА ҮҮСГЭЭД QPAY НЭХЭМЖЛЭЛ АВАХ
   const handleCheckout = async (e) => {
     e.preventDefault()
     setCheckoutError('')
+    setQpayMessage('')
 
     if (!user) {
       setShowCheckout(false)
@@ -519,107 +698,114 @@ function StoreHome() {
       setIsAuthOpen(true)
       return
     }
-
-    if (cart.length === 0) {
+    if (!cart.length) {
       setCheckoutError('Таны сагс хоосон байна.')
       return
     }
-
     if (!shippingAddress.trim() || !phone.trim()) {
-      setCheckoutError(
-        'Хүргэлтийн хаяг болон утасны дугаараа оруулна уу.'
-      )
+      setCheckoutError('Хүргэлтийн хаяг болон утасны дугаараа оруулна уу.')
       return
     }
 
     setCheckoutLoading(true)
-
     try {
-      // БҮТЭЭГДЭХҮҮНИЙ ҮЛДЭГДЭЛ ШАЛГАХ
+      // Барааны үлдэгдлийг урьдчилан шалгах
       for (const item of cart) {
         const { data, error } = await supabase
           .from('products')
           .select('id, name, stock')
           .eq('id', item.id)
           .single()
-
-        if (
-          error ||
-          !data ||
-          Number(data.stock) < item.quantity
-        ) {
-          throw new Error(
-            `${item.name} бүтээгдэхүүний үлдэгдэл хүрэлцэхгүй байна.`
-          )
+        if (error || !data || Number(data.stock) < Number(item.quantity)) {
+          throw new Error(`${item.name} бүтээгдэхүүний үлдэгдэл хүрэлцэхгүй байна.`)
         }
       }
 
-      // ORDERS ХҮСНЭГТЭД ЗАХИАЛГА ҮҮСГЭХ
-      const { data: order, error: orderError } =
-        await supabase
-          .from('orders')
-          .insert({
-            user_id: user.id,
-            total_amount: cartTotal,
-            status: 'pending',
-            shipping_address: shippingAddress.trim(),
-            phone: phone.trim(),
-            notes: notes.trim() || null,
-          })
-          .select()
-          .single()
-
+      // Захиалга үүсгэх
+      const { data: order, error: orderError } = await supabase
+        .from('orders')
+        .insert({
+          user_id: user.id,
+          total_amount: Math.round(cartTotal),
+          status: 'pending',
+          shipping_address: shippingAddress.trim(),
+          phone: phone.trim(),
+          notes: notes.trim() || null,
+        })
+        .select()
+        .single()
       if (orderError) throw orderError
 
-      // ORDER_ITEMS ХҮСНЭГТЭД БАРААНУУД ХАДГАЛАХ
+      // Захиалгын бараанууд хадгалах
       const orderItems = cart.map((item) => ({
         order_id: order.id,
         product_id: item.id,
         product_name: item.name,
-        quantity: item.quantity,
-        unit_price: Number(item.price),
+        quantity: Number(item.quantity),
+        unit_price: Math.round(Number(item.price)),
       }))
+      const { error: itemsError } = await supabase.from('order_items').insert(orderItems)
+      if (itemsError) throw itemsError
 
-      const { error: itemsError } = await supabase
-        .from('order_items')
-        .insert(orderItems)
+      // Сервер талд Botxon invoice үүсгэх
+      const { data: invoice, error: invoiceError } = await supabase.functions.invoke(
+        'create-qpay-invoice',
+        { body: { orderId: order.id } }
+      )
+      if (invoiceError) throw new Error(invoiceError.message || 'QPay нэхэмжлэл үүссэнгүй.')
+      if (!invoice?.invoiceId) throw new Error(invoice?.error || 'QPay нэхэмжлэлийн дугаар ирсэнгүй.')
 
-      if (itemsError) {
-        throw itemsError
-      }
-
-      // DATABASE ДЭЭРХ САГСЫГ ЦЭВЭРЛЭХ
-      const { error: clearCartError } = await supabase
-        .from('cart_items')
-        .delete()
-        .eq('user_id', user.id)
-
-      if (clearCartError) {
-        console.error('Сагс цэвэрлэхэд алдаа:', clearCartError)
-      }
-
-      // ЗАХИАЛГА АМЖИЛТТАЙ
-      setOrderSuccess(order)
-
-      setCart([])
-      setShippingAddress('')
-      setPhone('')
-      setNotes('')
-
+      setQpayInvoice({ ...invoice, order })
       setShowCheckout(false)
       setShowCart(false)
+      setQpayMessage('QR кодыг банкны апп-аараа уншуулж төлбөрөө хийнэ үү.')
     } catch (err) {
-      console.error(err)
-      setCheckoutError(
-        err.message || 'Захиалга хийхэд алдаа гарлаа.'
-      )
+      console.error('Checkout error:', err)
+      setCheckoutError(err.message || 'Захиалга үүсгэхэд алдаа гарлаа.')
     } finally {
       setCheckoutLoading(false)
     }
   }
 
+  // QPAY ТӨЛБӨР ШАЛГАХ (WEBHOOK-ИЙН НӨӨЦ POLLING)
+  const handleCheckQpayPayment = async () => {
+    if (!qpayInvoice?.invoiceId || !qpayInvoice?.order?.id) return
+    setQpayChecking(true)
+    setQpayMessage('Төлбөрийн төлөвийг шалгаж байна...')
+    try {
+      const { data, error } = await supabase.functions.invoke('check-qpay-payment', {
+        body: { invoiceId: qpayInvoice.invoiceId, orderId: qpayInvoice.order.id },
+      })
+      if (error) throw new Error(error.message || 'Төлбөр шалгахад алдаа гарлаа.')
+      if (data?.status === 'paid') {
+        const { error: clearError } = await supabase.from('cart_items').delete().eq('user_id', user.id)
+        if (clearError) console.warn('Сагс серверээс цэвэрлэгдсэнгүй:', clearError)
+        setCart([])
+        setShippingAddress('')
+        setPhone('')
+        setNotes('')
+        setOrderSuccess({ ...qpayInvoice.order, status: 'confirmed' })
+        setQpayInvoice(null)
+        setQpayMessage('')
+      } else if (data?.status === 'failed') {
+        setQpayMessage('Төлбөр амжилтгүй болсон байна. Шинэ захиалга үүсгэж дахин оролдоно уу.')
+      } else {
+        setQpayMessage('Төлбөр хараахан баталгаажаагүй байна. Төлбөр хийсний дараа дахин шалгана уу.')
+      }
+    } catch (err) {
+      console.error('QPay check error:', err)
+      setQpayMessage(err.message || 'Төлбөр шалгахад алдаа гарлаа.')
+    } finally {
+      setQpayChecking(false)
+    }
+  }
+
   // ЗАХИАЛГА ХИЙХ ТОВЧ
-  const openCheckout = () => {
+ 
+  // ЗАХИАЛГА ХИЙХ ТОВЧ
+ 
+  // ЗАХИАЛГА ХИЙХ ТОВЧ
+  const openCheckout = async () => {
     if (!user) {
       setShowCart(false)
       setAuthMode('login')
@@ -629,8 +815,30 @@ function StoreHome() {
     }
 
     setCheckoutError('')
+
+    // ПРОФАЙЛ ДЭЭРХ ХАДГАЛСАН МЭДЭЭЛЛИЙГ ТАТАХ
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('phone, address')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    if (error) {
+      console.error('Профайлын мэдээлэл татахад алдаа:', error)
+      setCheckoutError('Хадгалсан мэдээлэл татахад алдаа гарлаа.')
+      return
+    }
+
+    // ЗАХИАЛГЫН ТАЛБАРТ АВТОМАТААР БӨГЛӨХ
+    setPhone(data?.phone || '')
+    setShippingAddress(data?.address || '')
+
+    // САГСЫГ ХААЖ, ЗАХИАЛГЫН ЦОНХ НЭЭХ
+    setShowCart(false)
     setShowCheckout(true)
   }
+
+
 
   return (
     <div className="app">
@@ -649,92 +857,171 @@ function StoreHome() {
           <a href="#about">Бидний тухай</a>
         </nav>
 
-        <div className="header-actions">
-          {user ? (
-            <>
-              <Link to="/orders" className="login-button">
-                Миний захиалга
-              </Link>
+       <div className="header-actions">
 
-              {isAdmin && (
-                <Link to="/admin" className="login-button">
-                  Админ самбар
-                </Link>
-              )}
+  {/* САГС — ХЭВЭЭР */}
+  <button
+    className="cart-button"
+    onClick={() => setShowCart(true)}
+  >
+    🛒 Сагс ({cartCount})
+  </button>
 
-              <button
-                className="login-button"
-                onClick={handleLogout}
-              >
-                Гарах
-              </button>
-            </>
-          ) : (
-            <button
-              className="login-button"
-              onClick={() => {
-                setAuthMode('login')
-                setAuthError('')
-                setIsAuthOpen(true)
-              }}
-            >
-              Нэвтрэх →
-            </button>
-          )}
+  {/* ПРОФАЙЛ — ХЭВЭЭР */}
+  {user && (
+    <Link
+      to="/profile"
+      className="header-profile-icon"
+      title="Миний профайл"
+      aria-label="Миний профайл"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+      </svg>
+    </Link>
+  )}
+  {!user && (
+  <button
+    className="login-button"
+    onClick={() => {
+      setAuthMode('login')
+      setAuthError('')
+      setIsAuthOpen(true)
+    }}
+  >
+    Нэвтрэх →
+  </button>
+)}
 
-          <button
-            className="cart-button"
-            onClick={() => setShowCart(true)}
+  {/* ГУРВАН ЗУРААСТАЙ ЦЭС */}
+  <div style={{ position: 'relative' }}>
+
+    <button
+      type="button"
+      onClick={() => setIsMenuOpen((prev) => !prev)}
+      aria-label="Цэс нээх"
+      aria-expanded={isMenuOpen}
+      style={{
+        width: '46px',
+        height: '46px',
+        border: 'none',
+        borderRadius: '12px',
+        background: '#6956C9',
+        color: '#fff',
+        fontSize: '25px',
+        cursor: 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {isMenuOpen ? '×' : '☰'}
+    </button>
+
+    {isMenuOpen && (
+      <div
+        style={{
+          position: 'absolute',
+          top: '58px',
+          right: 0,
+          width: '220px',
+          background: '#fff',
+          border: '1px solid #eee7f8',
+          borderRadius: '14px',
+          padding: '10px',
+          boxShadow: '0 10px 30px rgba(50, 35, 80, 0.15)',
+          zIndex: 1000,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '5px',
+        }}
+      >
+
+        {user && !isAdmin && (
+          <Link
+            to="/orders"
+            onClick={() => setIsMenuOpen(false)}
+            style={menuItemStyle}
           >
-            🛒 Сагс ({cartCount})
-          </button>
+            <span>📦</span> Миний захиалга
+          </Link>
+        )}
 
-          {user && (
-            <Link
-              to="/profile"
-              className="header-profile-icon"
-              title="Миний профайл"
-              aria-label="Миний профайл"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
-              </svg>
-            </Link>
-          )}
-        </div>
+        {user && isAdmin && (
+          <Link
+            to="/admin"
+            onClick={() => setIsMenuOpen(false)}
+            style={menuItemStyle}
+          >
+            <span>⚙️</span> Админ самбар
+          </Link>
+        )}
+
+        <Link
+          to="/wishlist"
+          onClick={() => setIsMenuOpen(false)}
+          style={menuItemStyle}
+        >
+          <span>♡</span> Надад таалагдсан
+        </Link>
+
+       {user && (
+  <button
+    type="button"
+    onClick={() => {
+      setIsMenuOpen(false)
+      handleLogout()
+    }}
+    style={menuItemStyle}
+  >
+    <span>↪</span> Гарах
+  </button>
+)}
+
+      </div>
+    )}
+  </div>
+</div>
       </header>
 
-      {/* HERO */}
+      {/* HERO — НҮҮР ХУУДАСНЫ ГОЛ ХЭСЭГ */}
       <section className="hero" id="home">
-        <p>A LITTLE JOY IN EVERY PAGE</p>
-
-        <h1>
-          Make your everyday <i>lovely.</i>
-        </h1>
-
-        <p>
-          Өдөр бүрийг илүү бүтээлч, өнгөлөг, аз жаргалтай
-          болгох жижигхэн зүйлсийг биднээс олоорой.
-        </p>
-
-        <a href="#products" className="hero-button">
-          Дэлгүүр үзэх →
-        </a>
+        <div className="hero-copy">
+          <span className="hero-eyebrow"><span className="hero-dot" /> STUDY • CREATE • INSPIRE</span>
+          <p className="hero-kicker">ХИЧЭЭЛИЙН ӨДӨР БҮРТ ТАНЬ</p>
+          <h1>Санаагаа <i>бүтээл</i><br />болгох жижиг зүйлс.</h1>
+          <p className="hero-description">Тэмдэглэлийн дэвтэр, бичгийн хэрэгсэл, бүтээлч санаагаа эхлүүлэхэд хэрэгтэй бүхнийг нэг дороос.</p>
+          <div className="hero-actions">
+            <a href="#products" className="hero-button">Дэлгүүр үзэх <span>↗</span></a>
+            <a href="#categories" className="hero-secondary">Ангилал харах <span>↓</span></a>
+          </div>
+          <div className="hero-trust"><span>♡</span> Өдөр бүрт тань урам нэмэх сонголтууд</div>
+        </div>
+        <div className="hero-art" aria-label="Paperie бичгийн хэрэгслийн чимэглэл">
+          <div className="hero-orbit orbit-one" />
+          <div className="hero-orbit orbit-two" />
+          <div className="hero-note note-back"><span>little</span><strong>ideas</strong><small>make big things</small></div>
+          <div className="hero-notebook"><div className="notebook-rings" /><div className="notebook-label">PAPERIE<span>.</span><small>YOUR DAILY NOTES</small></div><div className="notebook-flower">✿</div></div>
+          <div className="hero-pencil"><span /></div>
+          <div className="hero-sticker sticker-one">✦</div>
+          <div className="hero-sticker sticker-two">♡</div>
+          <div className="hero-art-caption">MAKE EVERY DAY A LITTLE BRIGHTER</div>
+        </div>
       </section>
 
       {/* CATEGORIES */}
       <section className="categories" id="categories">
-        <p>FIND YOUR FAVORITE</p>
-        <h2>Shop by category ♡</h2>
+        <p>ТАНД ХЭРЭГТЭЙ БҮХЭН ЭНД</p>
+        <h2>Дуртай хэрэгслээ олоорой♡</h2>
 
         <div className="category-list">
           {['Бүгд', ...categories.map((c) => c.name)].map(
@@ -757,8 +1044,8 @@ function StoreHome() {
       <section className="products-section" id="products">
         <div className="products-heading">
           <div>
-            <p>CURATED JUST FOR YOU</p>
-            <h2>Our lovely picks ✿</h2>
+            <p>- PAPERIE-ГИЙН ОНЦЛОХ СОНГОЛТ</p>
+            <h2>Танд зориулсан сонголтууд ✿</h2>
           </div>
 
           <input
@@ -784,28 +1071,68 @@ function StoreHome() {
         {!loading && !error && (
           <div className="product-grid">
             {filteredProducts.map((product) => (
-              <div className="product-card" key={product.id}>
-                <div className="product-image">
-                  {product.image_url ? (
-                    <img
-                      src={getImageUrl(product.image_url)}
-                      alt={product.name}
-                    />
-                  ) : (
-                    <div className="no-image">✿</div>
-                  )}
-                </div>
+              <div
+                className="product-card"
+                key={product.id}
+                role="link"
+                tabIndex={0}
+                aria-label={`${getProductName(product)} бүтээгдэхүүний дэлгэрэнгүй мэдээлэл`}
+                onClick={() => navigate(`/product/${product.id}`)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    navigate(`/product/${product.id}`)
+                  }
+                }}
+              >
+                <div className="product-image" style={{ position: 'relative' }}>
+  <button
+    type="button"
+    onClick={(e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      toggleFavorite(product)
+    }}
+    style={{
+      position: 'absolute',
+      top: '12px',
+      right: '12px',
+      zIndex: 10,
+      width: '42px',
+      height: '42px',
+      borderRadius: '50%',
+      border: '1px solid #eadcf5',
+      background: '#fff',
+      color: favoriteProductIds.includes(product.id) ? '#e65b91' : '#7555cf',
+      fontSize: '26px',
+      cursor: 'pointer',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+    }}
+  >
+    {favoriteProductIds.includes(product.id) ? '♥' : '♡'}
+  </button>
+
+  {product.image_url ? (
+    <img src={getImageUrl(product.image_url)} alt={product.name} />
+  ) : (
+    <div className="no-image">✿</div>
+  )}
+</div>
 
                 <div className="product-details">
                   <p className="product-category">
                     {product.categories?.name || 'Бүтээгдэхүүн'}
                   </p>
 
-                 <h3>{getProductName(product)}</h3>
+                  <h3>{getProductName(product)}</h3>
 
                   <Link
                     to={`/product/${product.id}`}
                     className="product-detail-link"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     Дэлгэрэнгүй →
                   </Link>
@@ -820,7 +1147,10 @@ function StoreHome() {
 
                   <button
                     className="add-cart-button"
-                    onClick={() => addToCart(product)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      addToCart(product)
+                    }}
                     disabled={
                       !product.stock ||
                       cart.some(
@@ -1010,7 +1340,11 @@ function StoreHome() {
               Хүргэлтийн мэдээллээ оруулна уу.
             </p>
 
-            <form onSubmit={handleCheckout}>
+            <form
+              onSubmit={handleCheckout}
+              onInvalidCapture={handleInvalid}
+              onInputCapture={handleInput}
+            >
               <label>Хүргэлтийн хаяг</label>
 
               <textarea
@@ -1062,6 +1396,135 @@ function StoreHome() {
                   : 'Захиалга баталгаажуулах →'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* QPAY ТӨЛБӨРИЙН ЦОНХ */}
+      {qpayInvoice && (
+        <div className="auth-overlay" onClick={() => { setQpayInvoice(null); setQpayMessage('') }}>
+          <div className="auth-modal qpay-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="auth-close" onClick={() => { setQpayInvoice(null); setQpayMessage('') }}>×</button>
+            <div className="auth-logo">paperie<span>.</span><small>YOUR LITTLE HAPPY PLACE</small></div>
+            <div className="qpay-mark">QR</div>
+            <h2>QPay төлбөр</h2>
+            <p className="auth-description">QR кодыг банкны апп-аараа уншуулж төлбөрөө хийнэ үү.</p>
+            <div className="qpay-amount">{Number(qpayInvoice.amount || qpayInvoice.order?.total_amount).toLocaleString('en-US')} <span>₮</span></div>
+            {qpayQrDataUrl ? (
+              <img
+                className="qpay-qr"
+                src={qpayQrDataUrl}
+                alt="QPay төлбөрийн QR код"
+              />
+            ) : qpayInvoice.qrImage ? (
+              <img
+                className="qpay-qr"
+                src={qpayInvoice.qrImage}
+                alt="QPay төлбөрийн QR код"
+              />
+            ) : qpayInvoice.qrText ? (
+              <p className="qpay-qr-text">QR код үүсгэж байна...</p>
+            ) : (
+              <p className="qpay-message">
+                QR мэдээлэл ирсэнгүй. QPay холбоосоор төлбөрөө хийнэ үү.
+              </p>
+            )}
+            {qpayInvoice.shortUrl && <a className="qpay-short-link" href={qpayInvoice.shortUrl} target="_blank" rel="noreferrer">QPay холбоос нээх ↗</a>}
+            {Array.isArray(qpayInvoice.urls) && qpayInvoice.urls.length > 0 && (
+              <section
+                aria-label="Төлбөр хийх банк сонгох"
+                style={{ width: '100%', margin: '22px 0 18px' }}
+              >
+                <h3 style={{ margin: '0 0 14px', color: '#33284a', fontSize: '16px', fontWeight: 700 }}>
+                  Банкны апп сонгоно уу
+                </h3>
+                <div
+                  className="qpay-bank-list"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: '12px',
+                    width: '100%',
+                  }}
+                >
+                  {qpayInvoice.urls.map((bank, index) => {
+                    const bankName = bank.name || bank.bankName || 'Банкны апп'
+                    const bankLogo = bank.logo || bank.icon || bank.image || bank.imageUrl || bank.logoUrl
+                    const initials = bankName
+                      .replace(/bank|банк/gi, '')
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((part) => part[0])
+                      .join('')
+                      .toUpperCase() || '₮'
+                    const iconBackgrounds = ['#eaf1ff', '#eaf8ef', '#fff2e8', '#f3edff', '#e8f8fa', '#fff0f4']
+                    return (
+                      <a
+                        key={`${bankName}-${bank.link || index}`}
+                        href={bank.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`${bankName} апп нээх`}
+                        aria-label={`${bankName} апп нээх`}
+                        style={{
+                          minHeight: '94px',
+                          padding: '12px 6px 9px',
+                          border: '1px solid #e9e5f2',
+                          borderRadius: '14px',
+                          background: '#fff',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '8px',
+                          color: '#51456b',
+                          textDecoration: 'none',
+                          textAlign: 'center',
+                          boxShadow: '0 2px 7px rgba(67, 49, 100, 0.04)',
+                          transition: 'transform .18s ease, box-shadow .18s ease',
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '48px',
+                            height: '48px',
+                            borderRadius: '12px',
+                            background: iconBackgrounds[index % iconBackgrounds.length],
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                            color: '#6956c9',
+                            fontSize: '17px',
+                            fontWeight: 800,
+                            letterSpacing: '-.5px',
+                          }}
+                        >
+                          {bankLogo ? (
+                            <img
+                              src={bankLogo}
+                              alt=""
+                              loading="lazy"
+                              style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '5px' }}
+                              onError={(event) => { event.currentTarget.style.display = 'none' }}
+                            />
+                          ) : initials}
+                        </span>
+                        <span style={{ fontSize: '11px', lineHeight: 1.25, fontWeight: 600 }}>
+                          {bankName}
+                        </span>
+                      </a>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+            {qpayMessage && <p className="qpay-message" role="status">{qpayMessage}</p>}
+            <button className="auth-submit" onClick={handleCheckQpayPayment} disabled={qpayChecking}>
+              {qpayChecking ? 'Шалгаж байна...' : 'Төлбөр төлсөн — шалгах'}
+            </button>
+            <p className="qpay-footnote">Төлбөр баталгаажаагүй бол захиалга хүлээгдэж байна.</p>
           </div>
         </div>
       )}
@@ -1154,7 +1617,11 @@ function StoreHome() {
                   Paperie дэлгүүртээ дахин зочилсонд баярлалаа.
                 </p>
 
-                <form onSubmit={handleLogin}>
+                <form
+                  onSubmit={handleLogin}
+                  onInvalidCapture={handleInvalid}
+                  onInputCapture={handleInput}
+                >
                   <label>Имэйл хаяг</label>
 
                   <input
@@ -1221,7 +1688,11 @@ function StoreHome() {
                   Өөрийн Paperie бүртгэлийг үүсгээрэй.
                 </p>
 
-                <form onSubmit={handleRegister}>
+                <form
+                  onSubmit={handleRegister}
+                  onInvalidCapture={handleInvalid}
+                  onInputCapture={handleInput}
+                >
                   <label>Таны нэр</label>
 
                   <input
@@ -1366,6 +1837,7 @@ function App() {
       <Route path="/orders" element={<MyOrders />} />
       <Route path="/profile" element={<Profile />} />
       <Route path="/admin" element={<Admin />} />
+      <Route path="/wishlist" element={<Wishlist />} />
     </Routes>
   )
 }

@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -12,7 +13,8 @@ const tabs = [
 
 const orderStatuses = [
   { value: 'pending', label: 'Хүлээгдэж байна' },
-  { value: 'processing', label: 'Боловсруулж байна' },
+  { value: 'confirmed', label: 'Баталгаажсан' },
+  { value: 'processing', label: 'Бэлтгэж байна' },
   { value: 'shipped', label: 'Хүргэлтэд гарсан' },
   { value: 'delivered', label: 'Хүргэгдсэн' },
   { value: 'cancelled', label: 'Цуцлагдсан' },
@@ -58,13 +60,48 @@ function Admin() {
   const [search, setSearch] = useState('')
   const [orderFilter, setOrderFilter] = useState('all')
 
+  // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв мэдээлэл оруулна уу.')
+    } else if (field.validity.rangeUnderflow) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.min} утга оруулна уу.`
+      )
+    } else if (field.validity.rangeOverflow) {
+      field.setCustomValidity(
+        `Хамгийн ихдээ ${field.max} утга оруулна уу.`
+      )
+    } else if (field.validity.stepMismatch) {
+      field.setCustomValidity('Зөв тоон утга оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else if (field.validity.patternMismatch) {
+      field.setCustomValidity('Оруулсан мэдээллийн форматыг шалгана уу.')
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
+  }
+
   // ADMIN ЭРХ ШАЛГАХ
   useEffect(() => {
     let mounted = true
 
     const checkAdmin = async () => {
-      const { data: { user: currentUser }, error: authError } =
-        await supabase.auth.getUser()
+      const {
+        data: { user: currentUser },
+        error: authError,
+      } = await supabase.auth.getUser()
 
       if (authError || !currentUser) {
         navigate('/', { replace: true })
@@ -988,7 +1025,11 @@ function Admin() {
               </button>
             </div>
 
-            <form onSubmit={saveProduct}>
+            <form
+              onSubmit={saveProduct}
+              onInvalidCapture={handleInvalid}
+              onInputCapture={handleInput}
+            >
               <label>Бүтээгдэхүүний нэр *</label>
               <input
                 required

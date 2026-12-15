@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -20,8 +21,10 @@ function Profile() {
 
   useEffect(() => {
     const loadProfile = async () => {
-      const { data: { user }, error: authError } =
-        await supabase.auth.getUser()
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser()
 
       if (authError || !user) {
         navigate('/')
@@ -60,6 +63,29 @@ function Profile() {
       ...previous,
       [name]: value,
     }))
+  }
+
+  // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else if (field.validity.patternMismatch) {
+      field.setCustomValidity('Оруулсан мэдээллийн форматыг шалгана уу.')
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
   }
 
   const handleSave = async (e) => {
@@ -133,7 +159,11 @@ function Profile() {
 
           <div className="profile-divider" />
 
-          <form onSubmit={handleSave}>
+          <form
+            onSubmit={handleSave}
+            onInvalidCapture={handleInvalid}
+            onInputCapture={handleInput}
+          >
             <div className="profile-field">
               <label>Таны нэр</label>
               <input
@@ -153,7 +183,9 @@ function Profile() {
                 value={user?.email || ''}
                 disabled
               />
-              <small>Имэйл хаягийг энд өөрчлөх боломжгүй.</small>
+              <small>
+                Имэйл хаягийг энд өөрчлөх боломжгүй.
+              </small>
             </div>
 
             <div className="profile-field">
@@ -191,7 +223,9 @@ function Profile() {
               className="profile-save"
               disabled={saving}
             >
-              {saving ? 'Хадгалж байна...' : 'Мэдээлэл хадгалах →'}
+              {saving
+                ? 'Хадгалж байна...'
+                : 'Мэдээлэл хадгалах →'}
             </button>
           </form>
 

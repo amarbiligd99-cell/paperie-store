@@ -18,6 +18,26 @@ function Auth({ onAuthenticated, onClose }) {
     setMessage('')
   }
 
+  const handleInvalid = (e) => {
+    const field = e.target
+
+    if (field.validity.valueMissing) {
+      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
+    } else if (field.validity.typeMismatch) {
+      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
+    } else if (field.validity.tooShort) {
+      field.setCustomValidity(
+        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
+      )
+    } else {
+      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
+    }
+  }
+
+  const handleInput = (e) => {
+    e.target.setCustomValidity('')
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     clearMessages()
@@ -47,7 +67,6 @@ function Auth({ onAuthenticated, onClose }) {
     setLoading(true)
 
     try {
-      // НУУЦ ҮГ СЭРГЭЭХ
       if (mode === 'reset') {
         const { error } =
           await supabase.auth.resetPasswordForEmail(
@@ -64,7 +83,6 @@ function Auth({ onAuthenticated, onClose }) {
         )
       }
 
-      // ШИНЭ ХЭРЭГЛЭГЧ БҮРТГҮҮЛЭХ
       if (mode === 'register') {
         const { data, error } =
           await supabase.auth.signUp({
@@ -88,7 +106,6 @@ function Auth({ onAuthenticated, onClose }) {
         }
       }
 
-      // НЭВТРЭХ
       if (mode === 'login') {
         const { data, error } =
           await supabase.auth.signInWithPassword({
@@ -113,13 +130,16 @@ function Auth({ onAuthenticated, onClose }) {
         'Email not confirmed':
           'Имэйл хаягаа эхлээд баталгаажуулна уу.',
         'Password should be at least 6 characters':
-          'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.'
+          'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.',
+        'Invalid email':
+          'Имэйл хаягийн формат буруу байна.',
+        'Signup requires a valid password':
+          'Зөв нууц үг оруулна уу.'
       }
 
       setError(
         errorMessages[err.message] ||
-        err.message ||
-        'Алдаа гарлаа. Дахин оролдоно уу.'
+        'Алдаа гарлаа. Мэдээллээ шалгаад дахин оролдоно уу.'
       )
     } finally {
       setLoading(false)
@@ -183,7 +203,11 @@ function Auth({ onAuthenticated, onClose }) {
           </>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={handleSubmit}
+          onInvalidCapture={handleInvalid}
+          onInputCapture={handleInput}
+        >
 
           {mode === 'register' && (
             <div className="auth-field">
