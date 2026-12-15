@@ -30,3 +30,6 @@ dist
 
 supabase/.temp/
 *.zip
+
+supabase/.temp/
+*.zip
