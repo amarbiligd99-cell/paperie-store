@@ -27,3 +27,6 @@ dist
 .env
 .env.*
 !.env.example
+
+supabase/.temp/
+*.zip
