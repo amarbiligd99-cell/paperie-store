@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Routes, Route, Link, useNavigate } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -7,7 +6,6 @@ import MyOrders from './MyOrders'
 import './App.css'
 import Admin from './Admin'
 import Profile from './Profile'
-import Wishlist from './Wishlist'
 import Wishlist from './Wishlist'
 import QRCode from 'qrcode'
 
@@ -43,6 +41,7 @@ function PasswordInput({ value, onChange, show, onToggle, placeholder }) {
     </div>
   )
 }
+
 const menuItemStyle = {
   display: 'flex',
   alignItems: 'center',
@@ -79,7 +78,6 @@ function StoreHome() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [favoriteProductIds, setFavoriteProductIds] = useState([])
 
-
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -97,6 +95,12 @@ function StoreHome() {
   const [checkoutError, setCheckoutError] = useState('')
   const [checkoutLoading, setCheckoutLoading] = useState(false)
   const [orderSuccess, setOrderSuccess] = useState(null)
+
+  // QPay төлбөрийн төлөв
+  const [qpayInvoice, setQpayInvoice] = useState(null)
+  const [qpayChecking, setQpayChecking] = useState(false)
+  const [qpayMessage, setQpayMessage] = useState('')
+  const [qpayQrDataUrl, setQpayQrDataUrl] = useState('')
 
   // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
   const handleInvalid = (e) => {
@@ -120,11 +124,6 @@ function StoreHome() {
   const handleInput = (e) => {
     e.target.setCustomValidity('')
   }
-  // QPay төлбөрийн төлөв
-  const [qpayInvoice, setQpayInvoice] = useState(null)
-  const [qpayChecking, setQpayChecking] = useState(false)
-  const [qpayMessage, setQpayMessage] = useState('')
-  const [qpayQrDataUrl, setQpayQrDataUrl] = useState('')
 
   // Botxon-оос ирсэн QR текстийг PNG зураг болгон үүсгэх
   useEffect(() => {
@@ -156,29 +155,6 @@ function StoreHome() {
       isMounted = false
     }
   }, [qpayInvoice?.qrText])
-
-  // ХӨТӨЧИЙН АНХААРУУЛГЫГ МОНГОЛЧЛОХ
-  const handleInvalid = (e) => {
-    const field = e.target
-
-    if (field.validity.valueMissing) {
-      field.setCustomValidity('Энэ талбарыг заавал бөглөнө үү.')
-    } else if (field.validity.typeMismatch) {
-      field.setCustomValidity('Зөв имэйл хаяг оруулна уу.')
-    } else if (field.validity.tooShort) {
-      field.setCustomValidity(
-        `Хамгийн багадаа ${field.minLength} тэмдэгт оруулна уу.`
-      )
-    } else if (field.validity.patternMismatch) {
-      field.setCustomValidity('Оруулсан мэдээллийн форматыг шалгана уу.')
-    } else {
-      field.setCustomValidity('Оруулсан мэдээллээ шалгана уу.')
-    }
-  }
-
-  const handleInput = (e) => {
-    e.target.setCustomValidity('')
-  }
 
   // БҮТЭЭГДЭХҮҮН БОЛОН АНГИЛАЛ ТАТАХ
   useEffect(() => {
@@ -295,7 +271,6 @@ function StoreHome() {
     return () => clearTimeout(timer)
   }, [cartToast])
 
-  
   // ХЭРЭГЛЭГЧИЙН ТААЛАГДСАН БҮТЭЭГДЭХҮҮНИЙГ ТАТАХ
   useEffect(() => {
     let isMounted = true
@@ -329,7 +304,6 @@ function StoreHome() {
       isMounted = false
     }
   }, [user])
-
 
   // НЭВТРЭГСЭН ХЭРЭГЛЭГЧИЙН САГСЫГ DATABASE-ААС ТАТАХ
   useEffect(() => {
@@ -377,17 +351,12 @@ function StoreHome() {
     }
   }, [user])
 
-  // ЗУРГИЙН URL
-// ТААЛАГДСАН БҮТЭЭГДЭХҮҮНД НЭМЭХ / ХАСАХ
-
+  // НЭВТЭРЭЭГҮЙ ХЭРЭГЛЭГЧИЙН САГСЫГ LOCALSTORAGE-Д ХАДГАЛАХ
   useEffect(() => {
     if (!user) {
       localStorage.setItem('paperie_guest_cart', JSON.stringify(cart))
     }
   }, [cart, user])
-
-  // ЗУРГИЙН URL
-// ТААЛАГДСАН БҮТЭЭГДЭХҮҮНД НЭМЭХ / ХАСАХ
 
   // ЗУРГИЙН URL
   const getImageUrl = (image) => {
@@ -446,7 +415,6 @@ function StoreHome() {
       ])
     }
   }
-
 
   // САГСАНД НЭМЭХ
   const addToCart = async (product) => {
@@ -913,10 +881,6 @@ function StoreHome() {
   }
 
   // ЗАХИАЛГА ХИЙХ ТОВЧ
- 
-  // ЗАХИАЛГА ХИЙХ ТОВЧ
- 
-  // ЗАХИАЛГА ХИЙХ ТОВЧ
   const openCheckout = async () => {
     if (!user) {
       setShowCart(false)
@@ -950,8 +914,6 @@ function StoreHome() {
     setShowCheckout(true)
   }
 
-
-
   return (
     <div className="app">
 
@@ -969,140 +931,141 @@ function StoreHome() {
           <a href="#about">Бидний тухай</a>
         </nav>
 
-       <div className="header-actions">
+        <div className="header-actions">
 
-  {/* САГС — ХЭВЭЭР */}
-  <button
-    className="cart-button"
-    onClick={() => setShowCart(true)}
-  >
-    🛒 Сагс ({cartCount})
-  </button>
-
-  {/* ПРОФАЙЛ — ХЭВЭЭР */}
-  {user && (
-    <Link
-      to="/profile"
-      className="header-profile-icon"
-      title="Миний профайл"
-      aria-label="Миний профайл"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <circle cx="12" cy="8" r="4" />
-        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
-      </svg>
-    </Link>
-  )}
-  {!user && (
-  <button
-    className="login-button"
-    onClick={() => {
-      setAuthMode('login')
-      setAuthError('')
-      setIsAuthOpen(true)
-    }}
-  >
-    Нэвтрэх →
-  </button>
-)}
-
-  {/* ГУРВАН ЗУРААСТАЙ ЦЭС */}
-  <div style={{ position: 'relative' }}>
-
-    <button
-      type="button"
-      onClick={() => setIsMenuOpen((prev) => !prev)}
-      aria-label="Цэс нээх"
-      aria-expanded={isMenuOpen}
-      style={{
-        width: '46px',
-        height: '46px',
-        border: 'none',
-        borderRadius: '12px',
-        background: '#6956C9',
-        color: '#fff',
-        fontSize: '25px',
-        cursor: 'pointer',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {isMenuOpen ? '×' : '☰'}
-    </button>
-
-    {isMenuOpen && (
-      <div
-        style={{
-          position: 'absolute',
-          top: '58px',
-          right: 0,
-          width: '220px',
-          background: '#fff',
-          border: '1px solid #eee7f8',
-          borderRadius: '14px',
-          padding: '10px',
-          boxShadow: '0 10px 30px rgba(50, 35, 80, 0.15)',
-          zIndex: 1000,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '5px',
-        }}
-      >
-
-        {user && !isAdmin && (
-          <Link
-            to="/orders"
-            onClick={() => setIsMenuOpen(false)}
-            style={menuItemStyle}
+          {/* САГС */}
+          <button
+            className="cart-button"
+            onClick={() => setShowCart(true)}
           >
-            <span>📦</span> Миний захиалга
-          </Link>
-        )}
+            🛒 Сагс ({cartCount})
+          </button>
 
-        {user && isAdmin && (
-          <Link
-            to="/admin"
-            onClick={() => setIsMenuOpen(false)}
-            style={menuItemStyle}
-          >
-            <span>⚙️</span> Админ самбар
-          </Link>
-        )}
+          {/* ПРОФАЙЛ */}
+          {user && (
+            <Link
+              to="/profile"
+              className="header-profile-icon"
+              title="Миний профайл"
+              aria-label="Миний профайл"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+              </svg>
+            </Link>
+          )}
 
-        <Link
-          to="/wishlist"
-          onClick={() => setIsMenuOpen(false)}
-          style={menuItemStyle}
-        >
-          <span>♡</span> Надад таалагдсан
-        </Link>
+          {!user && (
+            <button
+              className="login-button"
+              onClick={() => {
+                setAuthMode('login')
+                setAuthError('')
+                setIsAuthOpen(true)
+              }}
+            >
+              Нэвтрэх →
+            </button>
+          )}
 
-       {user && (
-  <button
-    type="button"
-    onClick={() => {
-      setIsMenuOpen(false)
-      handleLogout()
-    }}
-    style={menuItemStyle}
-  >
-    <span>↪</span> Гарах
-  </button>
-)}
+          {/* ГУРВАН ЗУРААСТАЙ ЦЭС */}
+          <div style={{ position: 'relative' }}>
 
-      </div>
-    )}
-  </div>
-</div>
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-label="Цэс нээх"
+              aria-expanded={isMenuOpen}
+              style={{
+                width: '46px',
+                height: '46px',
+                border: 'none',
+                borderRadius: '12px',
+                background: '#6956C9',
+                color: '#fff',
+                fontSize: '25px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {isMenuOpen ? '×' : '☰'}
+            </button>
+
+            {isMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '58px',
+                  right: 0,
+                  width: '220px',
+                  background: '#fff',
+                  border: '1px solid #eee7f8',
+                  borderRadius: '14px',
+                  padding: '10px',
+                  boxShadow: '0 10px 30px rgba(50, 35, 80, 0.15)',
+                  zIndex: 1000,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '5px',
+                }}
+              >
+
+                {user && !isAdmin && (
+                  <Link
+                    to="/orders"
+                    onClick={() => setIsMenuOpen(false)}
+                    style={menuItemStyle}
+                  >
+                    <span>📦</span> Миний захиалга
+                  </Link>
+                )}
+
+                {user && isAdmin && (
+                  <Link
+                    to="/admin"
+                    onClick={() => setIsMenuOpen(false)}
+                    style={menuItemStyle}
+                  >
+                    <span>⚙️</span> Админ самбар
+                  </Link>
+                )}
+
+                <Link
+                  to="/wishlist"
+                  onClick={() => setIsMenuOpen(false)}
+                  style={menuItemStyle}
+                >
+                  <span>♡</span> Надад таалагдсан
+                </Link>
+
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false)
+                      handleLogout()
+                    }}
+                    style={menuItemStyle}
+                  >
+                    <span>↪</span> Гарах
+                  </button>
+                )}
+
+              </div>
+            )}
+          </div>
+        </div>
       </header>
 
       {/* HERO */}
@@ -1178,40 +1141,40 @@ function StoreHome() {
             {filteredProducts.map((product) => (
               <div className="product-card" key={product.id}>
                 <div className="product-image" style={{ position: 'relative' }}>
-  <button
-    type="button"
-    onClick={(e) => {
-      e.preventDefault()
-      e.stopPropagation()
-      toggleFavorite(product)
-    }}
-    style={{
-      position: 'absolute',
-      top: '12px',
-      right: '12px',
-      zIndex: 10,
-      width: '42px',
-      height: '42px',
-      borderRadius: '50%',
-      border: '1px solid #eadcf5',
-      background: '#fff',
-      color: favoriteProductIds.includes(product.id) ? '#e65b91' : '#7555cf',
-      fontSize: '26px',
-      cursor: 'pointer',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-    }}
-  >
-    {favoriteProductIds.includes(product.id) ? '♥' : '♡'}
-  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      toggleFavorite(product)
+                    }}
+                    style={{
+                      position: 'absolute',
+                      top: '12px',
+                      right: '12px',
+                      zIndex: 10,
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '50%',
+                      border: '1px solid #eadcf5',
+                      background: '#fff',
+                      color: favoriteProductIds.includes(product.id) ? '#e65b91' : '#7555cf',
+                      fontSize: '26px',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {favoriteProductIds.includes(product.id) ? '♥' : '♡'}
+                  </button>
 
-  {product.image_url ? (
-    <img src={getImageUrl(product.image_url)} alt={product.name} />
-  ) : (
-    <div className="no-image">✿</div>
-  )}
-</div>
+                  {product.image_url ? (
+                    <img src={getImageUrl(product.image_url)} alt={product.name} />
+                  ) : (
+                    <div className="no-image">✿</div>
+                  )}
+                </div>
 
                 <div className="product-details">
                   <p className="product-category">
