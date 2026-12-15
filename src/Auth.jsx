@@ -1,5 +1,4 @@
-
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import './Auth.css'
 
@@ -9,6 +8,8 @@ function Auth({ onAuthenticated, onClose }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -17,6 +18,26 @@ function Auth({ onAuthenticated, onClose }) {
     setError('')
     setMessage('')
   }
+
+  useEffect(() => {
+    const hashString = window.location.hash || ''
+    const isRecoveryHash = hashString.includes('type=recovery')
+
+    if (isRecoveryHash) {
+      setMode('updatePassword')
+    }
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('updatePassword')
+        clearMessages()
+      }
+    })
+
+    return () => {
+      authListener?.subscription?.unsubscribe()
+    }
+  }, [])
 
   const handleInvalid = (e) => {
     const field = e.target
@@ -38,29 +59,68 @@ function Auth({ onAuthenticated, onClose }) {
     e.target.setCustomValidity('')
   }
 
+  const translateAuthError = (rawMessage = '') => {
+    const rateLimitMatch = rawMessage.match(/after\s+(\d+)\s+seconds/i)
+    if (rateLimitMatch) {
+      return `Аюулгүй байдлын үүднээс ${rateLimitMatch[1]} секундийн дараа дахин хүсэлт илгээнэ үү.`
+    }
+
+    const errorMessages = {
+      'Invalid login credentials': 'Имэйл эсвэл нууц үг буруу байна.',
+      'User already registered': 'Энэ имэйлээр бүртгэл үүссэн байна.',
+      'Email not confirmed': 'Имэйл хаягаа эхлээд баталгаажуулна уу.',
+      'Password should be at least 6 characters':
+        'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.',
+      'Invalid email': 'Имэйл хаягийн формат буруу байна.',
+      'Signup requires a valid password': 'Зөв нууц үг оруулна уу.'
+    }
+
+    return (
+      errorMessages[rawMessage] ||
+      'Алдаа гарлаа. Мэдээллээ шалгаад дахин оролдоно уу.'
+    )
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     clearMessages()
 
-    if (!email.trim()) {
-      setError('Имэйл хаягаа оруулна уу.')
-      return
-    }
-
-    if (mode !== 'reset' && password.length < 6) {
-      setError('Нууц үг хамгийн багадаа 6 тэмдэгт байна.')
-      return
-    }
-
-    if (mode === 'register') {
-      if (!name.trim()) {
-        setError('Нэрээ оруулна уу.')
+    if (mode === 'reset') {
+      if (!email.trim()) {
+        setError('Нууц үг сэргээх имэйл хаягаа оруулна уу.')
+        return
+      }
+    } else if (mode === 'updatePassword') {
+      if (password.length < 6) {
+        setError('Шинэ нууц үг хамгийн багадаа 6 тэмдэгт байна.')
         return
       }
 
       if (password !== confirmPassword) {
-        setError('Нууц үг таарахгүй байна.')
+        setError('Шинэ нууц үг таарахгүй байна.')
         return
+      }
+    } else {
+      if (!email.trim()) {
+        setError('Имэйл хаягаа оруулна уу.')
+        return
+      }
+
+      if (password.length < 6) {
+        setError('Нууц үг хамгийн багадаа 6 тэмдэгт байна.')
+        return
+      }
+
+      if (mode === 'register') {
+        if (!name.trim()) {
+          setError('Нэрээ оруулна уу.')
+          return
+        }
+
+        if (password !== confirmPassword) {
+          setError('Нууц үг таарахгүй байна.')
+          return
+        }
       }
     }
 
@@ -68,36 +128,52 @@ function Auth({ onAuthenticated, onClose }) {
 
     try {
       if (mode === 'reset') {
-        const { error } =
-          await supabase.auth.resetPasswordForEmail(
-            email.trim(),
-            {
-              redirectTo: window.location.origin
-            }
-          )
+        const { error: resetError } =
+          await supabase.auth.resetPasswordForEmail(email.trim(), {
+            redirectTo: window.location.origin
+          })
 
-        if (error) throw error
+        if (resetError) throw resetError
 
         setMessage(
-          'Нууц үг сэргээх холбоос таны имэйл рүү илгээгдлээ.'
+          `${email.trim()} хаяг руу нууц үг сэргээх холбоос илгээлээ. Имэйл болон Spam хавтасаа шалгана уу.`
         )
       }
 
+      if (mode === 'updatePassword') {
+        const { data, error: updateError } = await supabase.auth.updateUser({
+          password
+        })
+
+        if (updateError) throw updateError
+
+        setMessage(
+          'Нууц үг амжилттай шинэчлэгдлээ. Та одоо шинэ нууц үгээрээ нэвтэрч болно.'
+        )
+        setPassword('')
+        setConfirmPassword('')
+
+        if (data?.user) {
+          setTimeout(() => {
+            setMode('login')
+          }, 1200)
+        }
+      }
+
       if (mode === 'register') {
-        const { data, error } =
-          await supabase.auth.signUp({
-            email: email.trim(),
-            password,
-            options: {
-              data: {
-                full_name: name.trim()
-              }
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: name.trim()
             }
-          })
+          }
+        })
 
-        if (error) throw error
+        if (signUpError) throw signUpError
 
-        if (data.session && data.user) {
+        if (data?.session && data?.user) {
           onAuthenticated?.(data.user)
         } else {
           setMessage(
@@ -107,40 +183,21 @@ function Auth({ onAuthenticated, onClose }) {
       }
 
       if (mode === 'login') {
-        const { data, error } =
+        const { data, error: signInError } =
           await supabase.auth.signInWithPassword({
             email: email.trim(),
             password
           })
 
-        if (error) throw error
+        if (signInError) throw signInError
 
-        if (data.user) {
+        if (data?.user) {
           onAuthenticated?.(data.user)
         }
       }
     } catch (err) {
       console.error('Authentication error:', err)
-
-      const errorMessages = {
-        'Invalid login credentials':
-          'Имэйл эсвэл нууц үг буруу байна.',
-        'User already registered':
-          'Энэ имэйлээр бүртгэл үүссэн байна.',
-        'Email not confirmed':
-          'Имэйл хаягаа эхлээд баталгаажуулна уу.',
-        'Password should be at least 6 characters':
-          'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.',
-        'Invalid email':
-          'Имэйл хаягийн формат буруу байна.',
-        'Signup requires a valid password':
-          'Зөв нууц үг оруулна уу.'
-      }
-
-      setError(
-        errorMessages[err.message] ||
-        'Алдаа гарлаа. Мэдээллээ шалгаад дахин оролдоно уу.'
-      )
+      setError(translateAuthError(err?.message))
     } finally {
       setLoading(false)
     }
@@ -151,12 +208,13 @@ function Auth({ onAuthenticated, onClose }) {
     clearMessages()
     setPassword('')
     setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
   }
 
   return (
     <div className="auth-overlay">
       <div className="auth-card">
-
         <button
           className="auth-close"
           onClick={onClose}
@@ -170,9 +228,7 @@ function Auth({ onAuthenticated, onClose }) {
           paperie<span>.</span>
         </div>
 
-        <p className="auth-subtitle">
-          YOUR LITTLE HAPPY PLACE
-        </p>
+        <p className="auth-subtitle">YOUR LITTLE HAPPY PLACE</p>
 
         <div className="auth-decoration">♡</div>
 
@@ -198,7 +254,16 @@ function Auth({ onAuthenticated, onClose }) {
           <>
             <h2>Нууц үг сэргээх</h2>
             <p className="auth-description">
-              Бүртгэлтэй имэйл хаягаа оруулна уу.
+              Бүртгэлтэй имэйл хаягаа оруулбал сэргээх холбоос илгээнэ.
+            </p>
+          </>
+        )}
+
+        {mode === 'updatePassword' && (
+          <>
+            <h2>Шинэ нууц үг тохируулах</h2>
+            <p className="auth-description">
+              Өөрийн шинэ нууц үгийг оруулна уу.
             </p>
           </>
         )}
@@ -208,7 +273,6 @@ function Auth({ onAuthenticated, onClose }) {
           onInvalidCapture={handleInvalid}
           onInputCapture={handleInput}
         >
-
           {mode === 'register' && (
             <div className="auth-field">
               <label>Таны нэр</label>
@@ -223,95 +287,105 @@ function Auth({ onAuthenticated, onClose }) {
             </div>
           )}
 
-          <div className="auth-field">
-            <label>Имэйл хаяг</label>
-            <input
-              type="email"
-              placeholder="example@gmail.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-            />
-          </div>
-
-          {mode !== 'reset' && (
+          {mode !== 'updatePassword' && (
             <div className="auth-field">
-              <label>Нууц үг</label>
+              <label>Имэйл хаяг</label>
               <input
-                type="password"
-                placeholder="Нууц үгээ оруулна уу"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={
-                  mode === 'login'
-                    ? 'current-password'
-                    : 'new-password'
-                }
-                minLength={6}
+                type="email"
+                placeholder="example@gmail.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 required
               />
             </div>
           )}
 
-          {mode === 'register' && (
+          {mode !== 'reset' && (
+            <div className="auth-field">
+              <label>
+                {mode === 'updatePassword' ? 'Шинэ нууц үг' : 'Нууц үг'}
+              </label>
+              <div className="auth-password-wrap">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Нууц үгээ оруулна уу"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={
+                    mode === 'login' ? 'current-password' : 'new-password'
+                  }
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-eye-btn"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Нууц үг нуух' : 'Нууц үг харах'}
+                >
+                  {showPassword ? '🙈' : '👁'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {(mode === 'register' || mode === 'updatePassword') && (
             <div className="auth-field">
               <label>Нууц үг давтах</label>
-              <input
-                type="password"
-                placeholder="Нууц үгээ дахин оруулна уу"
-                value={confirmPassword}
-                onChange={(e) =>
-                  setConfirmPassword(e.target.value)
-                }
-                autoComplete="new-password"
-                required
-              />
+              <div className="auth-password-wrap">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  placeholder="Нууц үгээ дахин оруулна уу"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+                <button
+                  type="button"
+                  className="auth-eye-btn"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  aria-label={
+                    showConfirmPassword ? 'Нууц үг нуух' : 'Нууц үг харах'
+                  }
+                >
+                  {showConfirmPassword ? '🙈' : '👁'}
+                </button>
+              </div>
             </div>
           )}
 
           {mode === 'login' && (
             <div className="auth-forgot">
-              <button
-                type="button"
-                onClick={() => changeMode('reset')}
-              >
+              <button type="button" onClick={() => changeMode('reset')}>
                 Нууц үгээ мартсан уу?
               </button>
             </div>
           )}
 
-          {error && (
-            <div className="auth-error">
-              {error}
-            </div>
-          )}
+          {error && <div className="auth-error">{error}</div>}
 
-          {message && (
-            <div className="auth-success">
-              {message}
-            </div>
-          )}
+          {message && <div className="auth-success">{message}</div>}
 
-          <button
-            className="auth-submit"
-            type="submit"
-            disabled={loading}
-          >
+          <button className="auth-submit" type="submit" disabled={loading}>
             {loading
               ? 'Түр хүлээнэ үү...'
               : mode === 'login'
                 ? 'Нэвтрэх →'
                 : mode === 'register'
                   ? 'Бүртгүүлэх →'
-                  : 'Холбоос илгээх →'}
+                  : mode === 'updatePassword'
+                    ? 'Нууц үг хадгалах →'
+                    : 'Сэргээх холбоос илгээх →'}
           </button>
         </form>
 
         {mode === 'login' && (
           <p className="auth-switch">
             Бүртгэлгүй юу?
-            <button onClick={() => changeMode('register')}>
+            <button type="button" onClick={() => changeMode('register')}>
               Бүртгүүлэх
             </button>
           </p>
@@ -320,24 +394,21 @@ function Auth({ onAuthenticated, onClose }) {
         {mode === 'register' && (
           <p className="auth-switch">
             Бүртгэлтэй юу?
-            <button onClick={() => changeMode('login')}>
+            <button type="button" onClick={() => changeMode('login')}>
               Нэвтрэх
             </button>
           </p>
         )}
 
-        {mode === 'reset' && (
+        {(mode === 'reset' || mode === 'updatePassword') && (
           <p className="auth-switch">
-            <button onClick={() => changeMode('login')}>
+            <button type="button" onClick={() => changeMode('login')}>
               ← Нэвтрэх хэсэг рүү буцах
             </button>
           </p>
         )}
 
-        <div className="auth-footer">
-          Made with ♡ by Paperie
-        </div>
-
+        <div className="auth-footer">Made with ♡ by Paperie</div>
       </div>
     </div>
   )

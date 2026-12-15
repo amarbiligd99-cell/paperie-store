@@ -87,6 +87,7 @@ function StoreHome() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [authError, setAuthError] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
+  const [authNotice, setAuthNotice] = useState('')
 
   const [showCheckout, setShowCheckout] = useState(false)
   const [shippingAddress, setShippingAddress] = useState('')
@@ -201,9 +202,34 @@ function StoreHome() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user || null)
+
+      // Нууц үг сэргээх холбоосоор орж ирсэн үед шинэ нууц үгийн цонх нээх
+      if (event === 'PASSWORD_RECOVERY') {
+        setPassword('')
+        setConfirmPassword('')
+        setAuthError('')
+        setAuthNotice('')
+        setAuthMode('recovery')
+        setIsAuthOpen(true)
+      }
     })
+
+    // Имэйлийн холбоосоор орж ирсэн эсэхийг URL-аас шалгах
+    const hash = window.location.hash || ''
+
+    if (hash.includes('type=recovery')) {
+      setAuthMode('recovery')
+      setIsAuthOpen(true)
+    } else if (hash.includes('error_code=otp_expired')) {
+      setAuthMode('reset')
+      setAuthError(
+        'Сэргээх холбоосын хугацаа дууссан байна. Дахин холбоос авна уу.'
+      )
+      setIsAuthOpen(true)
+      window.history.replaceState(null, '', window.location.pathname)
+    }
 
     return () => subscription.unsubscribe()
   }, [])
@@ -655,27 +681,86 @@ function StoreHome() {
     }
   }
 
-  // НУУЦ ҮГ СЭРГЭЭХ
-  const handleForgotPassword = async () => {
-    if (!email) {
-      setAuthError('Эхлээд имэйл хаягаа оруулна уу.')
+  // НУУЦ ҮГ СЭРГЭЭХ ХОЛБООС ИЛГЭЭХ
+  const handleResetRequest = async (e) => {
+    e.preventDefault()
+    setAuthError('')
+    setAuthNotice('')
+
+    if (!email.trim()) {
+      setAuthError('Бүртгэлтэй имэйл хаягаа оруулна уу.')
       return
     }
 
-    setAuthError('')
+    setAuthLoading(true)
 
     const { error } = await supabase.auth.resetPasswordForEmail(
-      email,
+      email.trim(),
       {
         redirectTo: window.location.origin,
       }
     )
 
-    setAuthError(
-      error
-        ? error.message
-        : 'Нууц үг сэргээх холбоос имэйлээр илгээгдлээ.'
+    setAuthLoading(false)
+
+    if (error) {
+      const text = (error.message || '').toLowerCase()
+
+      setAuthError(
+        text.includes('rate limit') || error.status === 429
+          ? 'Хэт олон удаа хүсэлт илгээлээ. Хэсэг хугацааны дараа дахин оролдоно уу.'
+          : 'Холбоос илгээхэд алдаа гарлаа. Имэйл хаягаа шалгаад дахин оролдоно уу.'
+      )
+      return
+    }
+
+    setAuthNotice(
+      'Нууц үг сэргээх холбоос имэйл рүү чинь илгээгдлээ. Имэйлээ (Spam хавтсыг оролцуулан) шалгаад холбоос дээр дарна уу.'
     )
+  }
+
+  // ШИНЭ НУУЦ ҮГ ХАДГАЛАХ (СЭРГЭЭХ ХОЛБООСООР ОРСОН ҮЕД)
+  const handleUpdatePassword = async (e) => {
+    e.preventDefault()
+    setAuthError('')
+
+    if (password.length < 6) {
+      setAuthError('Нууц үг хамгийн багадаа 6 тэмдэгт байна.')
+      return
+    }
+
+    if (password !== confirmPassword) {
+      setAuthError('Нууц үг хоорондоо таарахгүй байна.')
+      return
+    }
+
+    setAuthLoading(true)
+
+    const { error } = await supabase.auth.updateUser({ password })
+
+    setAuthLoading(false)
+
+    if (error) {
+      const text = (error.message || '').toLowerCase()
+
+      setAuthError(
+        text.includes('different from the old password')
+          ? 'Шинэ нууц үг өмнөхөөсөө өөр байх ёстой.'
+          : text.includes('session')
+            ? 'Холбоосын хугацаа дууссан байна. Дахин холбоос авна уу.'
+            : 'Нууц үг шинэчлэхэд алдаа гарлаа. Дахин оролдоно уу.'
+      )
+      return
+    }
+
+    setPassword('')
+    setConfirmPassword('')
+    setShowPassword(false)
+    setShowConfirmPassword(false)
+    setIsAuthOpen(false)
+    setAuthMode('login')
+    setCartToast({ message: 'Нууц үг амжилттай шинэчлэгдлээ.' })
+    window.history.replaceState(null, '', window.location.pathname)
   }
 
   // ГАРАХ
@@ -1463,8 +1548,7 @@ function StoreHome() {
                       <a
                         key={`${bankName}-${bank.link || index}`}
                         href={bank.link}
-                        target="_blank"
-                        rel="noreferrer"
+                        rel="external"
                         title={`${bankName} апп нээх`}
                         aria-label={`${bankName} апп нээх`}
                         style={{
@@ -1647,7 +1731,11 @@ function StoreHome() {
                   <button
                     type="button"
                     className="forgot-password"
-                    onClick={handleForgotPassword}
+                    onClick={() => {
+                      setAuthMode('reset')
+                      setAuthError('')
+                      setAuthNotice('')
+                    }}
                   >
                     Нууц үгээ мартсан уу?
                   </button>
@@ -1680,7 +1768,7 @@ function StoreHome() {
                   </button>
                 </p>
               </>
-            ) : (
+            ) : authMode === 'register' ? (
               <>
                 <h2>Бүртгэл үүсгэх ♡</h2>
 
@@ -1764,6 +1852,115 @@ function StoreHome() {
                     Нэвтрэх
                   </button>
                 </p>
+              </>
+            ) : authMode === 'reset' ? (
+              <>
+                <h2>Нууц үг сэргээх</h2>
+
+                <p className="auth-description">
+                  Бүртгэлтэй имэйл хаягаа оруулбал нууц үг сэргээх
+                  холбоос илгээнэ.
+                </p>
+
+                <form
+                  onSubmit={handleResetRequest}
+                  onInvalidCapture={handleInvalid}
+                  onInputCapture={handleInput}
+                >
+                  <label>Имэйл хаяг</label>
+
+                  <input
+                    type="email"
+                    placeholder="example@gmail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
+
+                  {authError && (
+                    <p className="auth-error">{authError}</p>
+                  )}
+
+                  {authNotice && (
+                    <p className="auth-success">{authNotice}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="auth-submit"
+                    disabled={authLoading}
+                  >
+                    {authLoading
+                      ? 'Түр хүлээнэ үү...'
+                      : authNotice
+                        ? 'Дахин илгээх →'
+                        : 'Холбоос илгээх →'}
+                  </button>
+                </form>
+
+                <p className="auth-switch">
+                  <button
+                    onClick={() => {
+                      setAuthMode('login')
+                      setAuthError('')
+                    }}
+                  >
+                    ← Нэвтрэх хэсэг рүү буцах
+                  </button>
+                </p>
+              </>
+            ) : (
+              <>
+                <h2>Шинэ нууц үг</h2>
+
+                <p className="auth-description">
+                  Шинэ нууц үгээ оруулаад хадгална уу.
+                </p>
+
+                <form
+                  onSubmit={handleUpdatePassword}
+                  onInvalidCapture={handleInvalid}
+                  onInputCapture={handleInput}
+                >
+                  <label>Шинэ нууц үг</label>
+
+                  <PasswordInput
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    show={showPassword}
+                    onToggle={() =>
+                      setShowPassword((value) => !value)
+                    }
+                    placeholder="Шинэ нууц үгээ оруулна уу"
+                  />
+
+                  <label>Шинэ нууц үг давтах</label>
+
+                  <PasswordInput
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    show={showConfirmPassword}
+                    onToggle={() =>
+                      setShowConfirmPassword((value) => !value)
+                    }
+                    placeholder="Шинэ нууц үгээ дахин оруулна уу"
+                  />
+
+                  {authError && (
+                    <p className="auth-error">{authError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="auth-submit"
+                    disabled={authLoading}
+                  >
+                    {authLoading
+                      ? 'Түр хүлээнэ үү...'
+                      : 'Нууц үг хадгалах →'}
+                  </button>
+                </form>
               </>
             )}
           </div>

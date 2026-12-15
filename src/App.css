@@ -3254,3 +3254,125 @@ footer p {
     font-size: 14px;
   }
 }
+
+/* =====================================
+   FIX: нууц үгийн "нүд" товчийг төвд нь байрлуулах
+   (App.css-ийн хамгийн ЭЦЭСТ нэм)
+===================================== */
+.auth-modal .password-field {
+  position: relative;
+  width: 100%;
+  margin: 0 0 20px;
+}
+
+.auth-modal form .password-field input {
+  margin: 0;
+  padding-right: 50px;
+}
+
+.auth-modal .password-field .password-toggle {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  bottom: 0;
+  transform: none;
+  width: 42px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.auth-modal .password-field .password-toggle svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+/* Edge/Safari-ийн өөрийн нууц үг харуулах дүрсийг нуух */
+.password-field input::-ms-reveal,
+.password-field input::-ms-clear {
+  display: none;
+}
+
+.password-field input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  position: absolute;
+  right: 0;
+}
+
+/* Нууц үг сэргээх холбоос илгээгдсэн үеийн ногоон мэдэгдэл */
+.auth-success {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #d9e9d8;
+  border-radius: 8px;
+  background: #f3faf2;
+  color: #4d8a55;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* =====================================
+   FIX: нууц үгийн "нүд" товчийг төвд нь байрлуулах
+   (App.css-ийн хамгийн ЭЦЭСТ нэм)
+===================================== */
+.auth-modal .password-field {
+  position: relative;
+  width: 100%;
+  margin: 0 0 20px;
+}
+
+.auth-modal form .password-field input {
+  margin: 0;
+  padding-right: 50px;
+}
+
+.auth-modal .password-field .password-toggle {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  bottom: 0;
+  transform: none;
+  width: 42px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.auth-modal .password-field .password-toggle svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+/* Edge/Safari-ийн өөрийн нууц үг харуулах дүрсийг нуух */
+.password-field input::-ms-reveal,
+.password-field input::-ms-clear {
+  display: none;
+}
+
+.password-field input::-webkit-credentials-auto-fill-button {
+  visibility: hidden;
+  position: absolute;
+  right: 0;
+}
+
+/* Нууц үг сэргээх холбоос илгээгдсэн үеийн ногоон мэдэгдэл */
+.auth-success {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid #d9e9d8;
+  border-radius: 8px;
+  background: #f3faf2;
+  color: #4d8a55;
+  font-size: 13px;
+  line-height: 1.6;
+}
